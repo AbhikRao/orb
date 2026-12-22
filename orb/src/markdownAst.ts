@@ -31,7 +31,13 @@ export function normalizeMarkdownFileUrl(raw: string): string {
 /** File URLs go through Orb's scoped file resolver, never webview navigation. */
 export function fileLinkTarget(raw: string): string {
   const unwrapped = raw.startsWith("<") && raw.endsWith(">") ? raw.slice(1, -1) : raw;
-  return normalizeMarkdownFileUrl(unwrapped);
+  if (/^\s*file:/i.test(unwrapped)) return normalizeMarkdownFileUrl(unwrapped);
+  // A relative target is a URL too: `my%20report.md` names "my report.md".
+  try {
+    return decodeURIComponent(unwrapped).trim();
+  } catch {
+    return unwrapped.trim();
+  }
 }
 
 export type InlineNode =

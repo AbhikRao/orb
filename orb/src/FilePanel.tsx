@@ -551,7 +551,7 @@ export function FilePanelProvider(p: {
   }
   // Resolve links and images against the same document, even across async panel switches.
   function documentTarget(raw: string) {
-    const target = parseFileTarget(raw), ref = selected();
+    const target = parseFileTarget(raw, true), ref = selected();
     if (!target || !ref?.source) return;
     const path = relativeFilePath(ref.path, target.path);
     if (path === null) return;
@@ -583,7 +583,7 @@ export function FilePanelProvider(p: {
       return g === generation ? result : null;
     },
     resolve(raw, fresh) {
-      const parsed = parseFileTarget(raw);
+      const parsed = parseFileTarget(raw, true);
       if (!parsed) return Promise.resolve([]);
       const path = parsed.path;
       if (fresh) {

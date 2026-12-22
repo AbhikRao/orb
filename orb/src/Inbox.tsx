@@ -231,7 +231,7 @@ function MissionFileScope(p: {
       return g === generation ? result : null;
     },
     resolve(raw) {
-      const parsed = parseFileTarget(raw);
+      const parsed = parseFileTarget(raw, true);
       if (!parsed) return Promise.resolve([]);
       const path = parsed.path;
       if (!cache.has(path)) {

@@ -37,6 +37,9 @@ describe("file links in mission replies", () => {
     ["an absolute path", `[jar](${JAR})`, JAR],
     ["a workspace-relative path", "[jar](oraxen/build/libs/oraxen-1.222.1.jar)", "oraxen/build/libs/oraxen-1.222.1.jar"],
     ["a ./ relative path", "[jar](./build/oraxen.jar)", "./build/oraxen.jar"],
+    ["a percent-encoded path", "[jar](out/my%20build%20%C3%A9t%C3%A9.jar)", "out/my build été.jar"],
+    ["a name with a stray percent sign", "[jar](out/100%.jar)", "out/100%.jar"],
+    ["a file without an extension", "[jar](Makefile)", "Makefile"],
   ])("links %s through the workspace resolver", async (_label, text, raw) => {
     const resolver = resolverWith({});
     const { container, getByRole } = render(() => (

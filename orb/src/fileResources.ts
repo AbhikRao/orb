@@ -605,8 +605,14 @@ export function contextReferencePath(
 import { normalizeMarkdownFileUrl } from "./markdownAst";
 /** File URLs go through Orb's scoped file resolver, never webview navigation. */
 export const normalizeFileUrl = normalizeMarkdownFileUrl;
+const FILE_NAME = /(?:^|\/)[\p{L}\p{M}\p{N}_. ()+@~$[\]-]+\.[a-zA-Z0-9_-]{1,12}$/u;
+/** What a link may name: any name with an extension, a dotfile, or a file known without one. */
+const LINKED_FILE_NAME =
+  /(?:^|\/)(?:[^/<>|"*?:\\]+\.[a-zA-Z0-9_-]{1,12}|\.[a-zA-Z0-9][\w.-]*|(?:GNU)?[Mm]akefile|[Jj]ustfile|Dockerfile|Containerfile|Gemfile|Rakefile|Procfile|Vagrantfile|Jenkinsfile|Brewfile|Caddyfile|LICEN[SC]E|COPYING|NOTICE|README|CHANGELOG|AUTHORS|CODEOWNERS|VERSION|lean-toolchain)$/;
+/** `link`: the text is a link's target, not a candidate found in prose or code. */
 export function parseFileTarget(
   raw: string,
+  link = false,
 ): { path: string; line?: number } | null {
   let path = normalizeFileUrl(raw);
   if (
@@ -622,19 +628,23 @@ export function parseFileTarget(
   );
   const line = suffix ? Number(suffix[1] ?? suffix[2]) : undefined;
   if (suffix) path = path.slice(0, -suffix[0].length);
-  if (
-    !/(?:^|\/)[\w. ()-]+\.[a-zA-Z0-9_-]{1,12}$/.test(path) ||
-    /[<>|]/.test(path)
-  )
-    return null;
+  const name = link ? LINKED_FILE_NAME : FILE_NAME;
+  if (link) {
+    // An anchor in the same document or a bare mail address is not a file.
+    if (/^#|^[^/\s]+@[a-z-]+(?:\.[a-z-]+)+$/i.test(path)) return null;
+    const file = path.replace(/#[^/]*$/, "");
+    if (name.test(file)) path = file;
+  }
+  if (!name.test(path) || /[<>|]/.test(path)) return null;
   return { path: path.replace(/^\.\//, ""), line };
 }
 /** Only inline prose candidates. Markdown code blocks are handled by the renderer. */
 export function splitFileReferences(
   text: string,
 ): { text: string; target?: ReturnType<typeof parseFileTarget> }[] {
+  // Scripts written without spaces stay out, or the sentence around a name would join it.
   const re =
-    /(?:\/?(?:[\w.@~-]+\/)+)?[\w@~-]+(?:\.[\w-]+)+(?:#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:\d+(?:-\d+|:\d+(?:-\d+)?)?)?/g;
+    /(?:\/?(?:[\w\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{M}.@~-]+\/)+)?[\w\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{M}@~-]+(?:\.[\w-]+)+(?:#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:\d+(?:-\d+|:\d+(?:-\d+)?)?)?/gu;
   const urls = [...text.matchAll(/(?:https?:\/\/|mailto:)\S+/g)].map((m) => [
     m.index!,
     m.index! + m[0].length,

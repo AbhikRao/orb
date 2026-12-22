@@ -27,6 +27,45 @@ describe("file references", () => {
     "/srv/…/note.md",
     "hello world",
   ])("rejects %s", (raw) => expect(parseFileTarget(raw)).toBeNull());
+  it.each([
+    ["docs/Überblick.md", "docs/Überblick.md"],
+    ["src/routes/+page.svelte:12", "src/routes/+page.svelte"],
+    ["app/blog/[slug].tsx", "app/blog/[slug].tsx"],
+    ["img/logo@2x.png", "img/logo@2x.png"],
+  ])("recognizes %s in prose or code", (raw, path) =>
+    expect(parseFileTarget(raw)?.path).toBe(path));
+  it.each([
+    ["報告/売上、12月.xlsx", "報告/売上、12月.xlsx"],
+    ["Q&A, part 1's notes.md", "Q&A, part 1's notes.md"],
+    ["README.md#setup", "README.md"],
+    ["docs/C#.md", "docs/C#.md"],
+    ["./.gitignore", ".gitignore"],
+    ["Makefile:7", "Makefile"],
+    ["docker/Dockerfile", "docker/Dockerfile"],
+  ])("opens a link to %s", (raw, path) =>
+    expect(parseFileTarget(raw, true)?.path).toBe(path));
+  it.each([
+    "docs",
+    "src/routes/",
+    "#v1.2",
+    "me@example.com",
+    "page.html?raw=1.0",
+    "tel:+1.555",
+    "..",
+    "https://example.com/file.md",
+    "file://other-host/tmp/notes.md",
+    "/srv/.../note.md",
+  ])("does not treat a link to %s as a file", (raw) =>
+    expect(parseFileTarget(raw, true)).toBeNull());
+  it("finds accented names in prose without joining the text around a name", () => {
+    const names = (text: string) =>
+      splitFileReferences(text).flatMap((part) => part.target?.path ?? []);
+    expect(names("Siehe docs/Überblick.md und отчёт.csv.")).toEqual([
+      "docs/Überblick.md",
+      "отчёт.csv",
+    ]);
+    expect(names("请看notes.md文件")).toEqual(["notes.md"]);
+  });
   it("separates line from identity", () => {
     expect(parseFileTarget("audit/proof.lean:42:7")).toEqual({
       path: "audit/proof.lean",

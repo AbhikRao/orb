@@ -31,7 +31,7 @@ export const FileReferenceContext = createContext<ReferenceResolver>();
  * save files, and says inline when the file is missing or refused. Never a `file:` href. */
 export function FileReference(p: { raw: string; link?: boolean; children?: JSX.Element }) {
   const resolver = useContext(FileReferenceContext);
-  const target = () => parseFileTarget(p.raw);
+  const target = () => parseFileTarget(p.raw, p.link);
   const [matches, setMatches] = createSignal<FileRef[]>([]);
   const [checked, setChecked] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
