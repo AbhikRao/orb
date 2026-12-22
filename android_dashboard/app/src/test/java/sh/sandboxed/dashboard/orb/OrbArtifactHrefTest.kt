@@ -15,9 +15,32 @@ class OrbArtifactHrefTest {
         }
     }
 
+    @Test fun fileLinksOpenThePathTheyName() {
+        for ((href, path) in listOf(
+            "src/Main.kt:42" to "src/Main.kt",
+            "Main.kt:42-50" to "Main.kt",
+            "file:///srv/app/notes.md#L12-L14" to "/srv/app/notes.md",
+            "README.md#setup" to "README.md",
+            "out/my%20report.pdf" to "out/my report.pdf",
+            "file:///srv/%C3%A9t%C3%A9.csv" to "/srv/été.csv",
+            "sandbox:/mnt/data/a+b.csv" to "/mnt/data/a+b.csv",
+            "out/100%.csv" to "out/100%.csv",
+            "docs/Überblick.md" to "docs/Überblick.md",
+            "src/routes/+page.svelte" to "src/routes/+page.svelte",
+            "app/[slug].tsx" to "app/[slug].tsx",
+            "docs/C#.md" to "docs/C#.md",
+            ".gitignore" to ".gitignore",
+            "docker/Dockerfile:3" to "docker/Dockerfile"
+        )) {
+            assertTrue(href, OrbMath.isArtifactHref(href))
+            assertEquals(href, path, OrbMath.artifactPath(href))
+        }
+    }
+
     @Test fun webScriptAndNonFileLinksAreNot() {
         for (href in listOf("https://example.com/out.jar", "mailto:a@b.c", "javascript:alert(1)", "data:text/html,x", "vbscript:x",
-            "//evil.example/x.jar", "#section", "docs", "C:/Users/x.jar", "/srv/.../out.jar", "")) {
+            "//evil.example/x.jar", "#section", "docs", "C:/Users/x.jar", "/srv/.../out.jar", "",
+            "me@example.com", "tel:555", "localhost:8080", "page.html?raw=1.0", "src/")) {
             assertFalse(href, OrbMath.isArtifactHref(href))
         }
         assertFalse(OrbMath.isSafeHref("javascript:alert(1)"))
