@@ -192,10 +192,9 @@ export type Block =
     };
 
 function tableCells(line: string): string[] {
-  let t = line.trim();
-  if (t.startsWith("|")) t = t.slice(1);
-  if (t.endsWith("|")) t = t.slice(0, -1);
-  return t.split("|").map((c) => c.trim());
+  const t = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  // GFM: `\|` is a pipe inside the cell, in code spans too.
+  return t.split(/(?<!\\)\|/).map((c) => c.trim().replaceAll("\\|", "|"));
 }
 function sepAlign(cell: string): Align | null {
   const n = cell.replace(/\s/g, "").replace(/[−–—]/g, "-");
