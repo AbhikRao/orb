@@ -15,6 +15,12 @@ export function safeHref(raw: string): string | null {
   return /^(https?:|mailto:)/i.test(raw.trim()) ? raw.trim() : null;
 }
 
+/** Where `[label](…)` points: no `"title"` after it, no angle brackets around it. */
+function linkDestination(raw: string): string {
+  const target = raw.trim().replace(/\s(?:"[^"]*"|'[^']*')$/, "").trimEnd();
+  return target.startsWith("<") && target.endsWith(">") ? target.slice(1, -1) : target;
+}
+
 /** Pure file:// URL unwrapping shared by main thread and Markdown worker. */
 export function normalizeMarkdownFileUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -110,20 +116,21 @@ export function parseInlineAst(text: string, links = true): InlineNode[] {
 function inlineMarkdownAst(text: string, links = true): InlineNode[] {
   const out: InlineNode[] = [];
   const pattern =
-    /(?<![\\*])\*\*(?=\S)(?:\[(?:`[^`\n]*`|[^\]`\n])+\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|`[^`\n]*`|[^`*\n]|\*(?!\*))*?(?<=\S)\*\*|(?<![\\*])\*(?!\*)(?=\S)(?:\[(?:`[^`\n]*`|[^\]`\n])+\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|`[^`\n]*`|[^`*\n])+?(?<=\S)\*(?!\*)|!\[([^\]]*)\]\(([^)\s]+)\)|(?<![\\!])\[(?:`[^`\n]*`|[^\]`\n])+\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|`[^`]*`|\\\((.+?)\\\)|(?<![\\$])\$\$([^\n]+?)\$\$(?!\$)|(?<![\w\\$])\$(?![\s$])([^$\n]+?)(?<!\s)\$(?![\w$])/g;
+    /(?<![\\*])\*\*(?=\S)(?:\[(?:`[^`\n]*`|[^\]`\n])+\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|`[^`\n]*`|[^`*\n]|\*(?!\*))*?(?<=\S)\*\*|(?<![\\*])\*(?!\*)(?=\S)(?:\[(?:`[^`\n]*`|[^\]`\n])+\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|`[^`\n]*`|[^`*\n])+?(?<=\S)\*(?!\*)|!\[([^\]]*)\]\((<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))+|[^)\s]+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)|(?<![\\!])\[(?:`[^`\n]*`|[^\]`\n])+\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|`[^`]*`|\\\((.+?)\\\)|(?<![\\$])\$\$([^\n]+?)\$\$(?!\$)|(?<![\w\\$])\$(?![\s$])([^$\n]+?)(?<!\s)\$(?![\w$])/g;
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index! > last) out.push(...inlineTextAst(text.slice(last, match.index), links));
     if (match[0].startsWith("**")) out.push({ t: "strong", children: parseInlineAst(match[0].slice(2, -2), links) });
     else if (match[0].startsWith("*")) out.push({ t: "em", children: parseInlineAst(match[0].slice(1, -1), links) });
     else if (match[0].startsWith("![")) {
-      if (/^https?:\/\//i.test(match[2])) {
-        out.push({ t: "ext_img", src: match[2], alt: match[1] });
-      } else if (links && !/^(?!file:)[a-z][a-z0-9+.-]*:/i.test(match[2])) {
+      const target = linkDestination(match[2]);
+      if (/^https?:\/\//i.test(target)) {
+        out.push({ t: "ext_img", src: target, alt: match[1] });
+      } else if (links && !/^(?!file:)[a-z][a-z0-9+.-]*:/i.test(target)) {
         out.push({
           t: "workspace_img",
-          path: fileLinkTarget(match[2]),
-          alt: match[1] || match[2].split("/").pop() || match[2],
+          path: fileLinkTarget(target),
+          alt: match[1] || target.split("/").pop() || target,
         });
       } else {
         out.push({ t: "text", text: match[0] });
@@ -159,9 +166,10 @@ function inlineTextAst(text: string, links = true): InlineNode[] {
     else if (m[1] !== undefined) out.push({ t: "strong", children: parseInlineAst(m[1], links) });
     else if (m[2] !== undefined) out.push({ t: "code", text: m[2], linkRef: links });
     else {
-      const safe = safeHref(m[4]);
+      const target = linkDestination(m[4]);
+      const safe = safeHref(target);
       const children = parseInlineAst(m[3], false);
-      if (!safe) out.push({ t: "file_link", raw: fileLinkTarget(m[4]), children });
+      if (!safe) out.push({ t: "file_link", raw: fileLinkTarget(target), children });
       else out.push({ t: "link", href: safe, children });
     }
     last = m.index + m[0].length;
@@ -515,7 +523,7 @@ export function markdownText(source: string, parse: (src: string) => Block[] = p
         parseRichTag(type, attrs, inner, richTagSpan(tag, type, attrs, off, text.length))?.label ?? tag,
       )
       .replace(
-        /(?<!\\)(?:\*\*(.+?)\*\*|`([^`]+)`|!\[([^\]]*)\]\(([^)\s]+)\)|\[((?:`[^`\n]*`|[^\]`\n])+)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|(:codex-file-citation\{(?:[^"{}]|"(?:\\.|[^"\\])*")*\})|\*([^*\n]+)\*)/g,
+        /(?<!\\)(?:\*\*(.+?)\*\*|`([^`]+)`|!\[([^\]]*)\]\((<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))+|[^)\s]+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)|\[((?:`[^`\n]*`|[^\]`\n])+)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|(:codex-file-citation\{(?:[^"{}]|"(?:\\.|[^"\\])*")*\})|\*([^*\n]+)\*)/g,
         (match, bold, code, _alt, imgSrc, label, _href, citation, italic) => {
           if (citation !== undefined) {
             const quoted = [...citation.matchAll(/([a-z_]+)\s*=\s*("(?:\\.|[^"\\])*")/g)].find((a) => a[1] === "path")?.[2];
@@ -525,7 +533,7 @@ export function markdownText(source: string, parse: (src: string) => Block[] = p
             } catch {}
             return citation;
           }
-          if (imgSrc !== undefined) return /^https?:\/\//i.test(imgSrc) || !/^(?!file:)[a-z][a-z0-9+.-]*:/i.test(imgSrc) ? "" : match;
+          if (imgSrc !== undefined) return /^<?https?:\/\//i.test(imgSrc) || !/^<?(?!file:)[a-z][a-z0-9+.-]*:/i.test(imgSrc) ? "" : match;
           if (bold !== undefined) return plain(bold);
           if (italic !== undefined) return plain(italic);
           if (code !== undefined) return code;

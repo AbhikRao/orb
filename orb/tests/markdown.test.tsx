@@ -171,6 +171,24 @@ it("handles balanced parentheses and angle-bracketed destinations in file links"
   expect(resolve).toHaveBeenCalledWith(path);
 });
 
+it("reads titles and angle brackets in web links and images", () => {
+  const {container} = render(() => <MdView text={'[docs](https://example.com/a "The docs") and [wiki](<https://example.com/b_(c)>)\n\n![Chart](https://example.com/c.png "Speed") ![Plot](<https://example.com/my plot.png>) ![Run](https://example.com/run(1).png)'}/>);
+  expect([...container.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['https://example.com/a', 'https://example.com/b_(c)']);
+  expect([...container.querySelectorAll('img')].map(i => [i.alt, i.getAttribute('src')])).toEqual([
+    ['Chart', 'https://example.com/c.png'], ['Plot', 'https://example.com/my plot.png'], ['Run', 'https://example.com/run(1).png'],
+  ]);
+  expect(container.textContent?.trim()).toBe('docs and wiki');
+});
+
+it("resolves workspace links and images that have a title", async () => {
+  const resolve = vi.fn(async () => []), loadImage = vi.fn(async () => null);
+  render(() => <FileReferenceContext.Provider value={{resolve, loadImage, open: () => {}, search: () => {}}}>
+    <MdView text={"[guide](docs/guide.md 'Start here')\n\n![Chart](out/chart(1).png \"Speed\")"}/>
+  </FileReferenceContext.Provider>);
+  await waitFor(() => expect(resolve).toHaveBeenCalledWith('docs/guide.md'));
+  await waitFor(() => expect(loadImage).toHaveBeenCalledWith('out/chart(1).png'));
+});
+
 it("renders formatted link labels even without a file resolver", () => {
   const {container} = render(() => <MdView text={'[\`files/Context/\`](file:///tmp/Context/) [**notes**](file:///tmp/notes.md) [\`docs\`](https://example.com/docs)'}/>);
   expect(container.textContent).toBe('files/Context/ notes docs');
