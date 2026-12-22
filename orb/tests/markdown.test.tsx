@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { render } from "@solidjs/testing-library";
 import { parseMarkdown, MdView, loadKatex, markdownText } from "../src/Markdown";
+import { parseInlineAst } from "../src/markdownAst";
 import { RICH_TAG } from "../src/richTags";
 beforeAll(() => loadKatex());
 import { MATH_REPLY } from "./markdown-math.fixture";
@@ -61,6 +62,35 @@ describe("parseMarkdown", () => {
       aligns: ["right", "left", "right", "right", "left", "left"],
     });
     expect((blocks[1] as { rows: string[][] }).rows).toHaveLength(2);
+  });
+
+  it("shows an image whose target has spaces, parentheses, angle brackets or a title", () => {
+    const image = (src: string) => parseInlineAst(src);
+    expect(image("![shot](/tmp/Screenshot (1).png)")).toEqual([
+      { t: "workspace_img", path: "/tmp/Screenshot (1).png", alt: "shot" },
+    ]);
+    expect(image("![](</tmp/My Shots/a b.png>)")).toEqual([
+      { t: "workspace_img", path: "/tmp/My Shots/a b.png", alt: "a b.png" },
+    ]);
+    expect(image('![chart](out/chart.png "Last week")')).toEqual([
+      { t: "workspace_img", path: "out/chart.png", alt: "chart" },
+    ]);
+    expect(image("![logo](https://example.com/Logo_(2).png).")).toEqual([
+      { t: "ext_img", src: "https://example.com/Logo_(2).png", alt: "logo" },
+      { t: "ref_text", text: "." },
+    ]);
+    expect(markdownText('See ![chart](out/my chart.png "Last week") here')).toBe("See  here");
+  });
+
+  it("leaves the title out of a link's target", () => {
+    const { container } = render(() => (
+      <MdView text={`[docs](https://example.com/a "The docs"), [site](<https://example.com/b>)`} />
+    ));
+    expect([...container.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/a",
+      "https://example.com/b",
+    ]);
+    expect(parseInlineAst("[notes](docs/notes.md 'Notes')")).toMatchObject([{ t: "file_link", raw: "docs/notes.md" }]);
   });
 
   it("renders the vanity Hex zeros estimate as an HTML table", () => {
